@@ -32,6 +32,30 @@ import (
 	"github.com/cockroachdb/errors"
 )
 
+// testGitCommand makes Git use the supplied directory even when the caller's
+// Git environment points at a different work tree or index.
+func testGitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	environ := cmd.Environ()
+	cmd.Env = make([]string, 0, len(environ))
+	for _, entry := range environ {
+		key, _, _ := strings.Cut(entry, "=")
+		if !strings.HasPrefix(strings.ToUpper(key), "GIT_") {
+			cmd.Env = append(cmd.Env, entry)
+		}
+	}
+	cmd.Env = append(cmd.Env,
+		"GIT_AUTHOR_NAME=test",
+		"GIT_AUTHOR_EMAIL=test@example.invalid",
+		"GIT_COMMITTER_NAME=test",
+		"GIT_COMMITTER_EMAIL=test@example.invalid",
+		"GIT_CONFIG_GLOBAL="+os.DevNull,
+		"GIT_CONFIG_NOSYSTEM=1",
+	)
+	return cmd
+}
+
 // committedTextFiles returns absolute paths of every git-tracked file
 // under root whose extension is in exts. Untracked working-tree
 // artefacts (notes, build scratch, generated YAML, plan files) are
@@ -43,9 +67,7 @@ import (
 // an error if the command fails (no git, not a git repo). Empty or
 // non-matching extensions yield an empty list, not an error.
 func committedTextFiles(ctx context.Context, root string, exts map[string]bool) ([]string, error) {
-	cmd := exec.CommandContext(ctx, "git", "ls-files", "-z")
-	cmd.Dir = root
-	out, err := cmd.Output()
+	out, err := testGitCommand(ctx, root, "ls-files", "-z").Output()
 	if err != nil {
 		return nil, errors.Wrapf(err, "git ls-files in %s", root)
 	}
@@ -593,22 +615,23 @@ func TestDocumentIdentityHelpersAgree(t *testing.T) {
 // tracked file and one untracked file, both containing a banned
 // phrase. committedTextFiles must return only the tracked file.
 func TestCommittedTextFilesIgnoresUntrackedArtefacts(t *testing.T) {
+	outer := t.TempDir()
+	t.Setenv("GIT_DIR", filepath.Join(outer, "gitdir"))
+	t.Setenv("GIT_WORK_TREE", outer)
+	t.Setenv("GIT_INDEX_FILE", filepath.Join(outer, "index"))
+	t.Cleanup(func() {
+		entries, err := os.ReadDir(outer)
+		if err != nil {
+			t.Errorf("read outer directory: %v", err)
+		} else if len(entries) != 0 {
+			t.Errorf("git wrote outside the fixture repository: %v", entries)
+		}
+	})
+
 	repo := t.TempDir()
 	runGit := func(args ...string) {
 		t.Helper()
-		cmd := exec.CommandContext(t.Context(), "git", args...)
-		cmd.Dir = repo
-		// Disable any user gitconfig that could interfere with the
-		// minimal test repo (commit signing, hooks, etc.).
-		cmd.Env = append(os.Environ(),
-			"GIT_AUTHOR_NAME=test",
-			"GIT_AUTHOR_EMAIL=test@example.invalid",
-			"GIT_COMMITTER_NAME=test",
-			"GIT_COMMITTER_EMAIL=test@example.invalid",
-			"GIT_CONFIG_GLOBAL=/dev/null",
-			"GIT_CONFIG_SYSTEM=/dev/null",
-		)
-		if out, err := cmd.CombinedOutput(); err != nil {
+		if out, err := testGitCommand(t.Context(), repo, args...).CombinedOutput(); err != nil {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
@@ -628,15 +651,8 @@ func TestCommittedTextFilesIgnoresUntrackedArtefacts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("committedTextFiles: %v", err)
 	}
-	have := make(map[string]bool, len(files))
-	for _, f := range files {
-		have[filepath.Base(f)] = true
-	}
-	if !have["tracked.md"] {
-		t.Errorf("expected tracked.md in result, got %v", files)
-	}
-	if have["untracked.md"] {
-		t.Errorf("untracked.md leaked into result; the helper must filter the working tree against git ls-files: %v", files)
+	if len(files) != 1 || files[0] != tracked {
+		t.Errorf("tracked files = %v, want [%s]", files, tracked)
 	}
 }
 
