@@ -749,7 +749,9 @@ func TestContract_Machine_CertSANs_LoopbackUnconditional_Cozystack(t *testing.T)
 //     device_ownership_from_security_context = true on both legacy
 //     (io.containerd.grpc.v1.cri) and v2 (io.containerd.cri.v1.runtime)
 //     plugin paths. Required for SR-IOV / GPU device plugins to
-//     surface inside privileged containers.
+//     surface inside privileged containers. It also enables NRI,
+//     which Talos ships disabled: the nri-volume-qos plugin applies
+//     per-volume IO limits through it, and fails without the socket.
 //  2. /etc/lvm/lvm.conf — disables LVM backup/archive and sets a
 //     global_filter that excludes drbd, dm-, zd-, loop devices.
 //     Required so LVM does not race the storage stack at boot, and
@@ -768,6 +770,7 @@ func TestContract_Machine_Files_Cozystack(t *testing.T) {
 			assertContains(t, out, "device_ownership_from_security_context = true")
 			assertContains(t, out, `[plugins."io.containerd.grpc.v1.cri"]`)
 			assertContains(t, out, `[plugins."io.containerd.cri.v1.runtime"]`)
+			assertContains(t, out, "[plugins.\"io.containerd.nri.v1.nri\"]\n          disable = false")
 			assertContains(t, out, "path: /etc/lvm/lvm.conf")
 			assertContains(t, out, "op: overwrite")
 			assertContains(t, out, "permissions: 0o644")
