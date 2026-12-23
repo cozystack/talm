@@ -131,6 +131,8 @@ machine:
           device_ownership_from_security_context = true
         [plugins."io.containerd.cri.v1.runtime"]
           device_ownership_from_security_context = true
+        [plugins."io.containerd.nri.v1.nri"]
+          disable = false
     path: /etc/cri/conf.d/20-customization.part
     op: create
   - op: overwrite
