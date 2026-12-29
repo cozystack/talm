@@ -12,6 +12,8 @@ talm pcap [flags]
 
 ## Examples
 
+These upstream examples use `talosctl`. See the synopsis above for the `talm` command.
+
 ```
 Default behavior is to decode the packets with internal decoder to stdout:
 
