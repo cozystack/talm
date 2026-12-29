@@ -78,12 +78,31 @@ func renderReference(root *cobra.Command) (map[string]string, error) {
 		// its page and no two runs ever agree.
 		cmd.DisableAutoGenTag = true
 
+		// Upstream currently gives both image tags the installer description.
+		// Override only the duplicated help while rendering this page.
+		if cmd.CommandPath() == "talm image integration" {
+			flag := cmd.PersistentFlags().Lookup("talos-tag")
+			if flag != nil && flag.Usage == "tag of the installer image to use" {
+				original := flag.Usage
+				defer func() { flag.Usage = original }()
+
+				flag.Usage = "tag of the Talos image to use"
+			}
+		}
+
 		buf := &bytes.Buffer{}
 		if err := doc.GenMarkdownCustom(cmd, buf, referenceLink); err != nil {
 			return fmt.Errorf("render %s: %w", cmd.CommandPath(), err)
 		}
 
-		pages[referencePage(cmd.CommandPath())] = promoteHeadings(buf.String())
+		body := promoteHeadings(buf.String())
+		if strings.Contains(cmd.Example, "talosctl ") {
+			// Some upstream examples use aliases or subcommands that talm
+			// does not expose. Do not mechanically rename the binary.
+			body = strings.Replace(body, "\n## Examples\n", "\n## Examples\n\nThese upstream examples use `talosctl`. See the synopsis above for the `talm` command.\n", 1)
+		}
+
+		pages[referencePage(cmd.CommandPath())] = body
 
 		for _, child := range cmd.Commands() {
 			if !child.IsAvailableCommand() || child.IsAdditionalHelpTopicCommand() {

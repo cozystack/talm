@@ -13,7 +13,7 @@ talm image integration [flags]
   -h, --help                       help for integration
       --installer-tag string       tag of the installer image to use
       --registry-and-user string   registry and user to use for the images
-      --talos-tag string           tag of the installer image to use (default "v1.14.0")
+      --talos-tag string           tag of the Talos image to use (default "v1.14.0")
 ```
 
 ## Options inherited from parent commands

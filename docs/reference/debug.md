@@ -8,6 +8,8 @@ talm debug [<image-tar-path|image ref>] [flags]
 
 ## Examples
 
+These upstream examples use `talosctl`. See the synopsis above for the `talm` command.
+
 ```
   # Run a debug container from a local tar archive (image will be loaded into Talos from the archive)
     talosctl debug ./debug-tools.tar --args /bin/sh

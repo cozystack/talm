@@ -12,6 +12,8 @@ talm image cache-create [flags]
 
 ## Examples
 
+These upstream examples use `talosctl`. See the synopsis above for the `talm` command.
+
 ```
 talosctl images cache-create --images=ghcr.io/siderolabs/kubelet:v1.37.0 --image-cache-path=/tmp/talos-image-cache
 
