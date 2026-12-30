@@ -17,15 +17,16 @@ limitations under the License.
 package engine
 
 import (
+	"context"
 	"fmt"
 	"path"
 	"strings"
 	"sync"
 	"testing"
-	"text/template"
 
 	"github.com/cockroachdb/errors"
 
+	"heckel.io/text/template"
 	"helm.sh/helm/v4/pkg/chart/common"
 	"helm.sh/helm/v4/pkg/chart/common/util"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
@@ -185,7 +186,7 @@ func TestRenderInternals(t *testing.T) {
 		"three": {tpl: `{{template "two" dict "Value" "three"}}`, vals: vals},
 	}
 
-	out, err := new(Engine).render(tpls)
+	out, err := new(Engine).render(t.Context(), tpls)
 	if err != nil {
 		t.Fatalf("Failed template rendering: %s", err)
 	}
@@ -257,7 +258,7 @@ func TestParallelRenderInternals(t *testing.T) {
 					vals: map[string]any{"val": tt},
 				},
 			}
-			out, err := e.render(tpls)
+			out, err := e.render(t.Context(), tpls)
 			if err != nil {
 				t.Errorf("Failed to render %s: %s", tt, err)
 			}
@@ -276,7 +277,7 @@ func TestParseErrors(t *testing.T) {
 	tplsUndefinedFunction := map[string]renderable{
 		"undefined_function": {tpl: `{{foo}}`, vals: vals},
 	}
-	_, err := new(Engine).render(tplsUndefinedFunction)
+	_, err := new(Engine).render(t.Context(), tplsUndefinedFunction)
 	if err == nil {
 		t.Fatalf("Expected failures while rendering: %s", err)
 	}
@@ -339,7 +340,7 @@ linebreak`,
 
 	for _, tt := range cases {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := new(Engine).render(tt.tpls)
+			_, err := new(Engine).render(t.Context(), tt.tpls)
 			if err == nil {
 				t.Fatalf("Expected failures while rendering: %s", err)
 			}
@@ -357,7 +358,7 @@ func TestFailErrors(t *testing.T) {
 	tplsFailed := map[string]renderable{
 		"failtpl": {tpl: failtpl, vals: vals},
 	}
-	_, err := new(Engine).render(tplsFailed)
+	_, err := new(Engine).render(t.Context(), tplsFailed)
 	if err == nil {
 		t.Fatalf("Expected failures while rendering: %s", err)
 	}
@@ -368,7 +369,7 @@ func TestFailErrors(t *testing.T) {
 
 	var e Engine
 	e.LintMode = true
-	out, err := e.render(tplsFailed)
+	out, err := e.render(t.Context(), tplsFailed)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1438,6 +1439,55 @@ func TestIPIsValidTemplateFunc(t *testing.T) {
 			}
 			if got != tt.want {
 				t.Errorf("ipIsValid(%q) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestCancelDuringRender(t *testing.T) {
+	for name, body := range map[string]string{
+		"silent loop": "{{call .stop}}{{range 10000000}}{{end}}{{call .unexpected}}",
+		"direct":      "{{call .stop}}{{call .unexpected}}",
+		"include":     `{{define "inner"}}{{call .stop}}{{call .unexpected}}{{end}}{{include "inner" .}}`,
+		"tpl":         `{{tpl "{{call .stop}}{{call .unexpected}}" .}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(t.Context())
+			defer cancel()
+			vals := common.Values{
+				"stop":       func() string { cancel(); return "" },
+				"unexpected": func() string { t.Error("continued after cancellation"); return "" },
+			}
+			out, err := new(Engine).render(ctx, map[string]renderable{"main": {tpl: body, vals: vals}})
+			if !errors.Is(err, context.Canceled) || len(out) != 0 {
+				t.Fatalf("got %v, %v", out, err)
+			}
+		})
+	}
+}
+
+func TestMergeOverwriteClearsLists(t *testing.T) {
+	for _, name := range []string{"mergeOverwrite", "mustMergeOverwrite"} {
+		tpl := `{{ (` + name + ` (dict "k" (list 1)) (dict "k" (list))).k | toJson }}`
+		out, err := new(Engine).render(t.Context(), map[string]renderable{"main": {tpl: tpl, vals: common.Values{}}})
+		if err != nil || out["main"] != "[]" {
+			t.Fatalf("%s got %v, %v", name, out, err)
+		}
+	}
+}
+
+func TestMergeSharedMaps(t *testing.T) {
+	for _, name := range []string{"merge", "mustMerge", "mergeOverwrite", "mustMergeOverwrite"} {
+		t.Run(name, func(t *testing.T) {
+			a, b := map[string]any{"first": 1}, map[string]any{"second": 2}
+			for range 32 {
+				a = map[string]any{"left": a, "right": a}
+				b = map[string]any{"left": b, "right": b}
+			}
+			tpl := `{{ $node := ` + name + ` .a .b }}{{ range 32 }}{{ $node = $node.left }}{{ end }}{{ $node.first }}:{{ $node.second }}`
+			out, err := new(Engine).render(t.Context(), map[string]renderable{"main": {tpl: tpl, vals: common.Values{"a": a, "b": b}}})
+			if err != nil || out["main"] != "1:2" {
+				t.Fatalf("got %v, %v", out, err)
 			}
 		})
 	}

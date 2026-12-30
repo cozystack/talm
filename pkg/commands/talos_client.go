@@ -37,7 +37,11 @@ import (
 // second signal would land in a full channel and be discarded, leaving a stuck
 // call with no way out from the keyboard.
 func signalContext() (context.Context, context.CancelFunc) {
-	ctx, cancel := context.WithCancel(context.Background())
+	return signalContextFrom(context.Background())
+}
+
+func signalContextFrom(parent context.Context) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithCancel(parent)
 
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)

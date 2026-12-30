@@ -17,6 +17,7 @@ limitations under the License.
 package engine
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"net/netip"
@@ -25,10 +26,10 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"text/template"
 
 	"github.com/cockroachdb/errors"
 
+	"heckel.io/text/template"
 	"helm.sh/helm/v4/pkg/chart/common"
 	chart "helm.sh/helm/v4/pkg/chart/v2"
 )
@@ -80,9 +81,16 @@ type Engine struct {
 // section contains a value named "bar", that value will be passed on to the
 // bar chart during render time.
 func (e Engine) Render(chrt *chart.Chart, values common.Values) (map[string]string, error) {
-	tmap := allTemplates(chrt, values)
+	return e.RenderWithContext(context.Background(), chrt, values)
+}
 
-	return e.render(tmap)
+// RenderWithContext stops template execution when ctx is cancelled.
+func (e Engine) RenderWithContext(ctx context.Context, chrt *chart.Chart, values common.Values) (map[string]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, errors.Wrap(err, "rendering chart")
+	}
+
+	return e.render(ctx, allTemplates(chrt, values))
 }
 
 // Render takes a chart, optional values, and value overrides, and attempts to
@@ -130,7 +138,7 @@ func warnWrap(warn string) string {
 
 // 'include' needs to be defined in the scope of a 'tpl' template as
 // well as regular file-loaded templates.
-func includeFun(tmpl *template.Template, includedNames map[string]int) func(string, any) (string, error) {
+func includeFun(ctx context.Context, tmpl *template.Template, includedNames map[string]int) func(string, any) (string, error) {
 	return func(name string, data any) (string, error) {
 		var buf strings.Builder
 
@@ -144,7 +152,7 @@ func includeFun(tmpl *template.Template, includedNames map[string]int) func(stri
 			includedNames[name] = 1
 		}
 
-		err := tmpl.ExecuteTemplate(&buf, name, data)
+		err := tmpl.ExecuteTemplateContext(ctx, &buf, name, data)
 		includedNames[name]--
 
 		return buf.String(), err
@@ -153,7 +161,7 @@ func includeFun(tmpl *template.Template, includedNames map[string]int) func(stri
 
 // As does 'tpl', so that nested calls to 'tpl' see the templates
 // defined by their enclosing contexts.
-func tplFun(parent *template.Template, includedNames map[string]int, strict bool) func(string, any) (string, error) {
+func tplFun(ctx context.Context, parent *template.Template, includedNames map[string]int, strict bool) func(string, any) (string, error) {
 	return func(tpl string, vals any) (string, error) {
 		tmpl, err := parent.Clone()
 		if err != nil {
@@ -173,8 +181,8 @@ func tplFun(parent *template.Template, includedNames map[string]int, strict bool
 		// Re-inject 'include' so that it can close over our clone of tmpl;
 		// this lets any 'define's inside tpl be 'include'd.
 		tmpl.Funcs(template.FuncMap{
-			helmFuncInclude: includeFun(tmpl, includedNames),
-			helmFuncTpl:     tplFun(tmpl, includedNames, strict),
+			helmFuncInclude: includeFun(ctx, tmpl, includedNames),
+			helmFuncTpl:     tplFun(ctx, tmpl, includedNames, strict),
 		})
 
 		// We need a .New template, as template text which is just blanks
@@ -190,7 +198,7 @@ func tplFun(parent *template.Template, includedNames map[string]int, strict bool
 
 		var buf strings.Builder
 
-		err = tmpl.Execute(&buf, vals)
+		err = tmpl.ExecuteContext(ctx, &buf, vals)
 		if err != nil {
 			return "", errors.Wrapf(err, "error during tpl function execution for %q", tpl)
 		}
@@ -201,13 +209,13 @@ func tplFun(parent *template.Template, includedNames map[string]int, strict bool
 }
 
 // initFunMap creates the Engine's FuncMap and adds context-specific functions.
-func (e Engine) initFunMap(tmpl *template.Template) {
+func (e Engine) initFunMap(ctx context.Context, tmpl *template.Template) {
 	funcMap := funcMap()
 	includedNames := make(map[string]int)
 
 	// Add the template-rendering functions here so we can close over tmpl.
-	funcMap[helmFuncInclude] = includeFun(tmpl, includedNames)
-	funcMap[helmFuncTpl] = tplFun(tmpl, includedNames, e.Strict)
+	funcMap[helmFuncInclude] = includeFun(ctx, tmpl, includedNames)
+	funcMap[helmFuncTpl] = tplFun(ctx, tmpl, includedNames, e.Strict)
 
 	// Add the `required` function here so we can use lintMode
 	funcMap[helmFuncRequired] = func(warn string, val any) (any, error) {
@@ -371,7 +379,7 @@ func cidrContains(cidr, addrStr string) (bool, error) {
 
 // render takes a map of templates/values and renders them. The err return is
 // named on purpose: the deferred recover below assigns to it.
-func (e Engine) render(tpls map[string]renderable) (_ map[string]string, err error) {
+func (e Engine) render(ctx context.Context, tpls map[string]renderable) (_ map[string]string, err error) {
 	// Basically, what we do here is start with an empty parent template and then
 	// build up a list of templates -- one for each file. Once all of the templates
 	// have been parsed, we loop through again and execute every template.
@@ -394,13 +402,17 @@ func (e Engine) render(tpls map[string]renderable) (_ map[string]string, err err
 		tmpl.Option("missingkey=zero")
 	}
 
-	e.initFunMap(tmpl)
+	e.initFunMap(ctx, tmpl)
 
 	// We want to parse the templates in a predictable order. The order favors
 	// higher-level (in file system) templates over deeply nested templates.
 	keys := sortTemplates(tpls)
 
 	for _, filename := range keys {
+		if err := ctx.Err(); err != nil {
+			return nil, errors.Wrapf(err, "parsing %s", filename)
+		}
+
 		r := tpls[filename]
 
 		_, err := tmpl.New(filename).Parse(r.tpl)
@@ -422,7 +434,11 @@ func (e Engine) render(tpls map[string]renderable) (_ map[string]string, err err
 
 		var buf strings.Builder
 
-		err := tmpl.ExecuteTemplate(&buf, filename, vals)
+		err := tmpl.ExecuteTemplateContext(ctx, &buf, filename, vals)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, errors.Wrapf(ctxErr, "rendering %s", filename)
+		}
+
 		if err != nil {
 			return map[string]string{}, cleanupExecError(filename, err)
 		}

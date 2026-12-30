@@ -24,6 +24,7 @@ package commands
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -441,5 +442,32 @@ func TestContract_KubernetesVersionFlagDefaultsEmpty(t *testing.T) {
 		if flag.DefValue != "" {
 			t.Errorf("%s advertises --kubernetes-version default %q; an unpinned project must not get a version it never chose", cmd.Name(), flag.DefValue)
 		}
+	}
+}
+
+func TestCanceledTemplateSuppressesPendingOutput(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "node.yaml")
+	if err := os.WriteFile(path, []byte("original"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	var printErr error
+	out := captureStdout(t, func() { printErr = printRendered(ctx, "---\nnew configuration\n") })
+	if !errors.Is(printErr, context.Canceled) || out != "" {
+		t.Fatalf("stdout = %q, err = %v", out, printErr)
+	}
+
+	if err := writeInplaceRendered(ctx, path, "new configuration"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("write error = %v", err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "original" {
+		t.Fatal("canceled render replaced the original file")
 	}
 }

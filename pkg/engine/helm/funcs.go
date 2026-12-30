@@ -19,12 +19,14 @@ package engine
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"strings"
-	"text/template"
 
+	"dario.cat/mergo"
 	"github.com/BurntSushi/toml"
 	"github.com/Masterminds/sprig/v3"
+	"heckel.io/text/template"
 	"sigs.k8s.io/yaml"
 )
 
@@ -47,7 +49,10 @@ const notImplementedSentinel = "not implemented"
 // These are late-bound in Engine.Render().  The
 // version included in the FuncMap is a placeholder.
 func funcMap() template.FuncMap {
-	funcs := sprig.TxtFuncMap()
+	funcs := template.FuncMap(sprig.TxtFuncMap())
+	// Keep empty lists clearing defaults with mergo 1.1 until Sprig releases #513.
+	funcs["mergeOverwrite"] = mergeOverwrite
+	funcs["mustMergeOverwrite"] = mustMergeOverwrite
 	delete(funcs, "env")
 	delete(funcs, "expandenv")
 
@@ -189,4 +194,23 @@ func fromJSONArray(str string) []any {
 	}
 
 	return out
+}
+
+func mustMergeOverwrite(dst map[string]any, sources ...map[string]any) (any, error) {
+	for _, src := range sources {
+		if err := mergo.Merge(&dst, src, mergo.WithOverride, mergo.WithOverrideEmptySlice); err != nil {
+			return nil, fmt.Errorf("merging template values: %w", err)
+		}
+	}
+
+	return dst, nil
+}
+
+func mergeOverwrite(dst map[string]any, sources ...map[string]any) any {
+	result, err := mustMergeOverwrite(dst, sources...)
+	if err != nil {
+		return ""
+	}
+
+	return result
 }

@@ -19,9 +19,9 @@ package engine
 import (
 	"strings"
 	"testing"
-	"text/template"
 
 	"github.com/stretchr/testify/assert"
+	"heckel.io/text/template"
 )
 
 func TestFuncs(t *testing.T) {

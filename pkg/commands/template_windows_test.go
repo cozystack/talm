@@ -93,7 +93,7 @@ func TestWriteInplaceRendered_ProtectedDACL_Windows(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "node0.yaml")
 
-	if err := writeInplaceRendered(path, "apiVersion: v1alpha1\nkind: MachineConfig\n"); err != nil {
+	if err := writeInplaceRendered(t.Context(), path, "apiVersion: v1alpha1\nkind: MachineConfig\n"); err != nil {
 		t.Fatalf("writeInplaceRendered: %v", err)
 	}
 

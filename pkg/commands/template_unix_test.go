@@ -31,7 +31,7 @@ func TestWriteInplaceRendered_Mode0600_Unix(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "node0.yaml")
 
-	if err := writeInplaceRendered(path, "apiVersion: v1alpha1\nkind: MachineConfig\n"); err != nil {
+	if err := writeInplaceRendered(t.Context(), path, "apiVersion: v1alpha1\nkind: MachineConfig\n"); err != nil {
 		t.Fatalf("writeInplaceRendered: %v", err)
 	}
 
@@ -62,7 +62,7 @@ func TestWriteInplaceRendered_OverwriteDowngrades_Unix(t *testing.T) {
 	if err := os.Chmod(path, 0o644); err != nil {
 		t.Fatalf("chmod seed: %v", err)
 	}
-	if err := writeInplaceRendered(path, "new"); err != nil {
+	if err := writeInplaceRendered(t.Context(), path, "new"); err != nil {
 		t.Fatalf("writeInplaceRendered: %v", err)
 	}
 
