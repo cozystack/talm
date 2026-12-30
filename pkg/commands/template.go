@@ -121,7 +121,10 @@ single MachineConfig and apply it once".`,
 		}
 
 		if templateCmdFlags.offline {
-			return templateFunc(args)(cmd.Context(), nil)
+			ctx, stop := signalContextFrom(cmd.Context())
+			defer stop()
+
+			return templateFunc(args)(ctx, nil)
 		}
 
 		if templateCmdFlags.insecure {

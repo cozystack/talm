@@ -3,6 +3,7 @@ module github.com/cozystack/talm
 go 1.27.1
 
 require (
+	dario.cat/mergo v1.1.0
 	filippo.io/age v1.3.1
 	github.com/BurntSushi/toml v1.6.0
 	github.com/Masterminds/sprig/v3 v3.3.0
@@ -23,6 +24,7 @@ require (
 	google.golang.org/grpc v1.83.2
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
+	heckel.io/text/template v0.1.0
 	helm.sh/helm/v4 v4.2.3
 	// k8s.io modules move in lockstep; bump them together.
 	k8s.io/api v0.37.0
@@ -35,7 +37,6 @@ require (
 	c2sp.org/CCTV/age v0.0.0-20260405221107-d5c22d3131c5 // indirect
 	cel.dev/expr v0.25.2 // indirect
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
-	dario.cat/mergo v1.0.2 // indirect
 	filippo.io/edwards25519 v1.2.0 // indirect
 	filippo.io/hpke v0.4.0 // indirect
 	github.com/Azure/azure-sdk-for-go/sdk/azcore v1.22.0 // indirect
@@ -272,3 +273,5 @@ exclude github.com/containerd/containerd v1.7.0
 // citing a risk of leaking data to an actor impersonating the Talos API). The flag
 // is now reimplemented in pkg/commands (talm-local SkipVerify + WithClientSkipVerify)
 // against the stock upstream client, so the fork is no longer needed.
+
+replace heckel.io/text/template => github.com/gecube/template/text v0.1.1-0.20261230145249-467308a4735a

@@ -1787,7 +1787,7 @@ func Render(ctx context.Context, c *client.Client, opts Options) ([]byte, error)
 
 	eng := helmEngine.Engine{}
 
-	out, err := eng.Render(chrt, rootValues)
+	out, err := eng.RenderWithContext(ctx, chrt, rootValues)
 	if err != nil {
 		return nil, errors.Wrap(err, "rendering chart")
 	}
