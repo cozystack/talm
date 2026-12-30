@@ -176,8 +176,8 @@ github.com/gdamore/encoding v1.0.1 h1:YzKZckdBL6jVt2Gc+5p82qhrGiqMdG/eNs6Wy0u3Uh
 github.com/gdamore/encoding v1.0.1/go.mod h1:0Z0cMFinngz9kS1QfMjCP8TY7em3bZYeeklsSDPivEo=
 github.com/gdamore/tcell/v2 v2.13.10 h1:Afs3JKt83HnhuUKdZ3MnxUgOqQRWftj5JyDqv1LLynA=
 github.com/gdamore/tcell/v2 v2.13.10/go.mod h1:+Wfe208WDdB7INEtCsNrAN6O2m+wsTPk1RAovjaILlo=
-github.com/gecube/template/text v0.1.1-0.20261230145249-467308a4735a h1:hH0h1Cg4t/r040jnZjmVzbDsgDrygtmtKYv8WwhFYl0=
-github.com/gecube/template/text v0.1.1-0.20261230145249-467308a4735a/go.mod h1:szjiN0yUiNfwbGzz+rza1DGGbTvm5rywTf8+sBrnBIs=
+github.com/gecube/template/text v0.1.1-0.20261230213623-9a4f9623980f h1:hmQTjVysktKAU9QPDdxFw1wtXpuOAm6zWRDTW+ZkUNw=
+github.com/gecube/template/text v0.1.1-0.20261230213623-9a4f9623980f/go.mod h1:szjiN0yUiNfwbGzz+rza1DGGbTvm5rywTf8+sBrnBIs=
 github.com/gertd/go-pluralize v0.2.1 h1:M3uASbVjMnTsPb0PNqg+E/24Vwigyo/tvyMTtAlLgiA=
 github.com/gertd/go-pluralize v0.2.1/go.mod h1:rbYaKDbsXxmRfr8uygAEKhOWsjyrrqrkHVpZvoOp8zk=
 github.com/getsentry/sentry-go v0.48.0 h1:FRZNr7Uk1C86ev1bSJmYlUkL9oyivQA6YOcdYfaaMmY=

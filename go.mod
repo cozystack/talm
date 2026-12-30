@@ -274,4 +274,4 @@ exclude github.com/containerd/containerd v1.7.0
 // is now reimplemented in pkg/commands (talm-local SkipVerify + WithClientSkipVerify)
 // against the stock upstream client, so the fork is no longer needed.
 
-replace heckel.io/text/template => github.com/gecube/template/text v0.1.1-0.20261230145249-467308a4735a
+replace heckel.io/text/template => github.com/gecube/template/text v0.1.1-0.20261230213623-9a4f9623980f

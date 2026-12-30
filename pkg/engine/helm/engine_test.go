@@ -1446,9 +1446,10 @@ func TestIPIsValidTemplateFunc(t *testing.T) {
 
 func TestCancelDuringRender(t *testing.T) {
 	for name, body := range map[string]string{
-		"direct":  "{{call .stop}}{{range 10000000}}{{end}}{{call .unexpected}}",
-		"include": `{{define "inner"}}{{call .stop}}{{range 10000000}}{{end}}{{call .unexpected}}{{end}}{{include "inner" .}}`,
-		"tpl":     `{{tpl "{{call .stop}}{{range 10000000}}{{end}}{{call .unexpected}}" .}}`,
+		"silent loop": "{{call .stop}}{{range 10000000}}{{end}}{{call .unexpected}}",
+		"direct":      "{{call .stop}}{{call .unexpected}}",
+		"include":     `{{define "inner"}}{{call .stop}}{{call .unexpected}}{{end}}{{include "inner" .}}`,
+		"tpl":         `{{tpl "{{call .stop}}{{call .unexpected}}" .}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(t.Context())
