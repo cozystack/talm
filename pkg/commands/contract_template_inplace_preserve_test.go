@@ -89,7 +89,7 @@ func TestWriteInplaceRendered_PreservesOperatorCommentsAboveModeline(t *testing.
 
 	combined := prependLeadingComments(leading, rendered)
 
-	if err := writeInplaceRendered(file, combined); err != nil {
+	if err := writeInplaceRendered(t.Context(), file, combined); err != nil {
 		t.Fatalf("writeInplaceRendered: %v", err)
 	}
 

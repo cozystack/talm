@@ -146,10 +146,7 @@ func template(args []string) func(ctx context.Context, c *client.Client) error {
 			return err
 		}
 
-		//nolint:forbidigo // CLI command output is the user-facing rendered config
-		fmt.Println(output)
-
-		return nil
+		return printRendered(ctx, output+"\n")
 	}
 }
 
@@ -268,18 +265,14 @@ func buildTemplateRunner(args []string, configFile string, leadingComments []str
 		}
 
 		if templateCmdFlags.inplace {
-			return writeInplaceRendered(configFile, prependLeadingComments(leadingComments, output))
+			return writeInplaceRendered(ctx, configFile, prependLeadingComments(leadingComments, output))
 		}
 
 		if *firstFileProcessed {
-			//nolint:forbidigo // multi-document YAML separator is part of the user-facing output stream
-			fmt.Println("---")
+			output = "---\n" + output
 		}
 
-		//nolint:forbidigo // CLI command output is the user-facing rendered config
-		fmt.Printf("%s", output)
-
-		return nil
+		return printRendered(ctx, output)
 	}
 }
 
@@ -542,12 +535,28 @@ func prependLeadingComments(leading []string, output string) string {
 	return b.String()
 }
 
+// Check after post-processing so an interrupt also suppresses the YAML separator.
+func printRendered(ctx context.Context, output string) error {
+	if err := ctx.Err(); err != nil {
+		return errors.Wrap(err, "printing rendered configuration")
+	}
+
+	//nolint:forbidigo // CLI command output is the user-facing rendered config
+	fmt.Print(output)
+
+	return nil
+}
+
 // writeInplaceRendered writes the rendered template output over the
 // node config file. Routes through secureperm because the rendered
 // machine config embeds certs, PKI keys, and cluster join tokens —
 // exactly the material that must not end up readable by other users
 // on Windows (inherited DACL) or Unix (0o644).
-func writeInplaceRendered(configFile, output string) error {
+func writeInplaceRendered(ctx context.Context, configFile, output string) error {
+	if err := ctx.Err(); err != nil {
+		return errors.Wrapf(err, "updating %s", configFile)
+	}
+
 	if err := secureperm.WriteFile(configFile, []byte(output)); err != nil {
 		return errors.Wrapf(err, "failed to write file %s", configFile)
 	}
